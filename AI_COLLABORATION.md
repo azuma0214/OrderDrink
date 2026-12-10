@@ -1,4 +1,4 @@
-﻿# AI 協作紀錄：菜單、語音與照片 adapter
+# AI 協作紀錄：菜單、語音與照片 adapter
 
 日期：2026-12-10  
 分支：`feature/menu-media`  
@@ -27,3 +27,8 @@ The remote `dev` branch gained `core.logic` and the NLU adapter after the earlie
 ## Follow-up: model evaluation setup (2026-12-10)
 
 Prepared `media/evaluate_media_colab.ipynb` for a T4 run comparing Whisper `tiny` and `small` against the six course media labels. Added provisional confidence-cutoff calculation for audio and image rows, using zero-CER acceptance with zero false accepts, and Tesseract mean word confidence. Updated Whisper to use fp16 only on CUDA. Unit tests cover these behaviors with fake models. The notebook has not been executed; no real model scores or thresholds are claimed.
+
+
+## Follow-up: user-provided Colab reports (2026-12-10)
+
+Reviewed `media-tiny.json` and `media-small.json`. Whisper small audio mean CER was 0.0421 vs tiny 0.1654; all five audio rows completed. The only image had Tesseract CER 0.60 and confidence 0.5964. Added a redacted aggregate report, set provisional route cutoffs (audio 0.7584 for CER <= 0.10, image 0.65), and added server-startup ASR warmup because cold load measured about 11 seconds. These cutoffs reflect only five audio clips and one image; they are not general calibration.

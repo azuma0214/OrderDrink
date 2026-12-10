@@ -30,6 +30,10 @@ class WhisperASR:
             self._model = whisper.load_model(self.model_name)
         return self._model
 
+    def warmup(self) -> None:
+        """Load weights during service startup, never during module import."""
+        self._get_model()
+
     def transcribe(self, file_path: str) -> Transcription:
         path = Path(file_path)
         if not path.is_file():

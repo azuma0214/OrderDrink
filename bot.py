@@ -15,20 +15,22 @@ from core.types import OrderContext, OrderState, ParseContext, Transcription
 from adapters.menu_match import MenuMatcher
 
 TextHandler = Callable[[Any, str, Any], tuple[Any, list[Reply]]]
-DEFAULT_MIN_AUDIO_CONFIDENCE = 0.55
+DEFAULT_MIN_AUDIO_CONFIDENCE = 0.7584  # provisional: CER <= 0.10, zero false accepts on 5 Whisper small clips
+DEFAULT_MIN_IMAGE_CONFIDENCE = 0.65  # provisional: rejects the single low-confidence OCR dev image
 
 
 class InputAdapters:
-    def __init__(self, asr: Any, vision: Any, text_handler: TextHandler | None, min_audio_confidence: float):
-        if not 0 <= min_audio_confidence <= 1:
-            raise ValueError("min_audio_confidence must be between 0 and 1")
+    def __init__(self, asr: Any, vision: Any, text_handler: TextHandler | None, min_audio_confidence: float, min_image_confidence: float):
+        if not 0 <= min_audio_confidence <= 1 or not 0 <= min_image_confidence <= 1:
+            raise ValueError("media confidence thresholds must be between 0 and 1")
         self.asr = asr
         self.vision = vision
         self.text_handler = text_handler
         self.min_audio_confidence = min_audio_confidence
+        self.min_image_confidence = min_image_confidence
 
 
-_inputs = InputAdapters(WhisperASR(), VisionAdapter(), None, DEFAULT_MIN_AUDIO_CONFIDENCE)
+_inputs = InputAdapters(WhisperASR(), VisionAdapter(), None, DEFAULT_MIN_AUDIO_CONFIDENCE, DEFAULT_MIN_IMAGE_CONFIDENCE)
 _menu_matcher = MenuMatcher()
 
 
@@ -36,6 +38,7 @@ def configure_input_adapters(
     *, asr: Any | None = None, vision: Any | None = None,
     text_handler: TextHandler | None = None,
     min_audio_confidence: float = DEFAULT_MIN_AUDIO_CONFIDENCE,
+    min_image_confidence: float = DEFAULT_MIN_IMAGE_CONFIDENCE,
 ) -> None:
     """Inject media ports and, optionally, a shared text/core callback for tests."""
     global _inputs
@@ -44,6 +47,7 @@ def configure_input_adapters(
         vision=vision if vision is not None else VisionAdapter(),
         text_handler=text_handler,
         min_audio_confidence=min_audio_confidence,
+        min_image_confidence=min_image_confidence,
     )
 
 
@@ -61,6 +65,18 @@ def _selected_nlu():
     if not callable(factory):
         raise RuntimeError(f"{module_name} must provide build_adapter().")
     return factory()
+
+
+def warmup_media_adapters() -> str | None:
+    """Warm ASR weights before serving requests; return only a safe error code."""
+    warmup = getattr(_inputs.asr, "warmup", None)
+    if not callable(warmup):
+        return None
+    try:
+        warmup()
+        return None
+    except Exception as exc:
+        return type(exc).__name__
 
 
 def new_state() -> OrderState:
@@ -130,6 +146,8 @@ def _media_reply(event: Any, result: Transcription, state: OrderState, *, audio:
         return state, [_reply(event, message)]
     if audio and result.confidence is not None and result.confidence < _inputs.min_audio_confidence:
         return state, [_reply(event, "\u8a9e\u97f3\u5167\u5bb9\u4e0d\u592a\u6e05\u695a\uff0c\u8acb\u518d\u8aaa\u4e00\u6b21\u6216\u6539\u7528\u6587\u5b57\u4e0b\u55ae\u3002")]
+    if not audio and result.confidence is not None and result.confidence < _inputs.min_image_confidence:
+        return state, [_reply(event, "\u7167\u7247\u6587\u5b57\u8fa8\u8b58\u4fe1\u5fc3\u4e0d\u8db3\uff0c\u8acb\u91cd\u62cd\u6e05\u695a\u7167\u7247\u6216\u6539\u7528\u6587\u5b57\u4e0b\u55ae\u3002")]
     return _forward_text(event, result.text, state)
 
 

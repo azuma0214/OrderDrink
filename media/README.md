@@ -1,4 +1,4 @@
-﻿# Media test fixtures and evaluation
+# Media test fixtures and evaluation
 
 Fixtures in adapter tests are synthetic text/image/audio byte stubs. They contain no real user or colleague media. Tests inject fake OCR and speech recognizers, so CI does not need model downloads, API keys, Tesseract, Whisper, torch, or transformers.
 
@@ -13,6 +13,6 @@ Speech evaluation requires the optional Whisper package, FFmpeg, and OpenCC for 
 For app integration, pass the `Event.file` path directly to the configured adapter. The server should manage temporary upload lifetime. Do not log media paths or commit real recordings, handwriting, names, or order images. OCR returns line text only; the shared NLU parser must create drafts/operations and preserve unknown fields.
 # Colab model run
 
-For a T4 run that compares Whisper `tiny` and `small`, installs Tesseract plus Traditional Chinese language data, and reports provisional zero-false-accept confidence thresholds, open `evaluate_media_colab.ipynb` in Colab. The notebook is prepared but has not yet been executed in a Colab runtime.
+For a T4 run that compares Whisper `tiny` and `small`, installs Tesseract plus Traditional Chinese language data, and reports provisional zero-false-accept confidence thresholds, open `evaluate_media_colab.ipynb` in Colab. The notebook was executed against the course fixtures; see `reports/media-evaluation-2026-12-10.md` for the measured results and provisional thresholds.
 
-The local Python 3.15 environment does not have Whisper, FFmpeg, or Tesseract installed. Use Colab for model results; the adapter test suite continues to run without these optional dependencies.
+The local Python 3.15 environment does not have Whisper, FFmpeg, or Tesseract installed. Use Colab to reproduce model results; adapter tests continue to run without these optional dependencies.

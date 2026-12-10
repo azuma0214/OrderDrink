@@ -174,6 +174,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    if not args.test:
+        warmup_error = bot.warmup_media_adapters()
+        if warmup_error:
+            print(f"ASR warmup skipped ({warmup_error}); text service will continue.")
     mode = "測試模式：回覆送到模擬 LINE " + API if args.test else "接真的 LINE：" + API
     print(f"團購機器人開著：http://localhost:{PORT}{PATH}（{mode}）")
     print("Ctrl+C 結束。")

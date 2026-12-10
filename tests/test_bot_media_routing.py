@@ -150,3 +150,17 @@ def test_photo_ocr_text_can_create_multiple_orders_through_shared_nlu(monkeypatc
     ]
     assert len(replies) == 2
     assert all(reply.kind == "confirm" for reply in replies)
+
+
+
+def test_low_confidence_image_does_not_reach_nlu():
+    calls = []
+    bot.configure_input_adapters(
+        asr=FakeASR(Transcription("", None, "unused")),
+        vision=FakeVision(Transcription("ocr text", 0.5964)),
+        text_handler=lambda event, text, state: (state, calls.append(text) or []),
+    )
+    state, replies = bot.handle(make_event("low-ocr", "image", file="blurry.jpg"), bot.new_state())
+    assert not calls
+    assert len(replies) == 1
+    assert replies[0].kind == "clarify"
