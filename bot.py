@@ -10,7 +10,7 @@ from adapters.fake import (
     FakeSpeechToText,
     load_menu_candidates,
 )
-from core.logic import apply_operation, export_orders
+from core.logic import apply_operation, build_close_summary, export_orders, state_summary
 from core.types import OrderContext, OrderState, ParseContext
 
 
@@ -41,6 +41,7 @@ def _parse_context(state: OrderState, author: str) -> ParseContext:
         OrderContext(
             order_id=order.order_id,
             person=order.person,
+            created_by=order.created_by,
             item_id=order.item_id,
             item_query=order.item_query,
             size=order.size,
@@ -58,6 +59,7 @@ def _parse_context(state: OrderState, author: str) -> ParseContext:
         orders=orders,
         pending_order_ids=pending,
         is_closed=state.is_closed,
+        summary=state_summary(state),
     )
 
 
@@ -66,6 +68,16 @@ def handle(event, state):
     if event.id in state.seen_event_ids:
         return state, []
     state.seen_event_ids.add(event.id)
+
+    if event.type == "text" and (event.text or "").strip() == "/結單":
+        state.is_closed = True
+        from contract import Reply
+        return state, [Reply(
+            to_event=event.id,
+            user=event.user,
+            text=build_close_summary(state),
+            kind="summary",
+        )]
 
     if state.is_closed or event.type == "sticker":
         return state, []

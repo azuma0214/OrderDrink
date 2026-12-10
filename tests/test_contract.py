@@ -16,7 +16,7 @@ import sys
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "tools")]          # bot.py 在最上層；contract/ 在 tools/ 裡
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]          # bot.py、contract/ 在最上層；tools/ 放評分工具和菜單
 os.environ.setdefault("ORDER_BOT_LLM_CACHE", "replay")
 os.environ.setdefault("ORDER_BOT_LLM_CACHE_FILE", str(ROOT / "llm_cache.jsonl"))
 
@@ -27,7 +27,7 @@ MENU = json.loads((ROOT / "tools" / "menu.json").read_text(encoding="utf-8"))
 ITEM_IDS = {i["id"] for i in MENU["items"]}
 KINDS = {"confirm", "clarify", "summary", "other"}
 EXAMPLE = [Event(**json.loads(line)) for line in
-           (ROOT / "tools" / "contract" / "examples" / "example.jsonl").read_text(encoding="utf-8").splitlines()
+           (ROOT / "contract" / "examples" / "example.jsonl").read_text(encoding="utf-8").splitlines()
            if line.strip()]
 
 

@@ -76,6 +76,7 @@ class OrderContext:
 
     order_id: str
     person: str
+    created_by: str
     item_id: str | None
     item_query: str
     size: str | None
@@ -93,6 +94,7 @@ class ParseContext:
     orders: tuple[OrderContext, ...] = ()  # chronological order
     pending_order_ids: tuple[str, ...] = ()
     is_closed: bool = False
+    summary: str = ""
 
 
 @dataclass
