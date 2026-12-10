@@ -6,7 +6,10 @@ and NLU owners should agree that schema first, then pass it through the prompt.
 from __future__ import annotations
 
 import json
+import math
 import os
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +23,32 @@ from contract.llm_cache import CacheMiss, cached
 from core.types import MenuCandidate, Operation, ParseContext
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+_REQUEST_LOCK = threading.Lock()
+_LAST_REQUEST_STARTED: float | None = None
 
 
 class NLUAdapterError(RuntimeError):
     """A model call failed, returned no text, or returned invalid JSON."""
+
+
+def _pace_request() -> None:
+    """Space live Gemini request starts; cached replay never reaches this path."""
+    global _LAST_REQUEST_STARTED
+    raw_interval = os.getenv("GEMINI_MIN_INTERVAL_SECONDS", "4")
+    try:
+        interval = float(raw_interval)
+    except ValueError as exc:
+        raise NLUAdapterError("GEMINI_MIN_INTERVAL_SECONDS must be a non-negative number") from exc
+    if not math.isfinite(interval) or interval < 0:
+        raise NLUAdapterError("GEMINI_MIN_INTERVAL_SECONDS must be a non-negative number")
+
+    with _REQUEST_LOCK:
+        now = time.monotonic()
+        if _LAST_REQUEST_STARTED is not None:
+            remaining = interval - (now - _LAST_REQUEST_STARTED)
+            if remaining > 0:
+                time.sleep(remaining)
+        _LAST_REQUEST_STARTED = time.monotonic()
 
 
 def _call_gemini(system_instruction: str, user_payload: str, model: str) -> str:
@@ -36,6 +61,7 @@ def _call_gemini(system_instruction: str, user_payload: str, model: str) -> str:
     except ImportError as exc:
         raise NLUAdapterError("Install google-genai to use the Gemini adapter") from exc
 
+    _pace_request()
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(

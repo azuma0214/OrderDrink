@@ -17,11 +17,14 @@ class GeminiAdapterTests(unittest.TestCase):
         self.old_generate = nlu_gemini.generate_json
         self.old_mode = os.environ.get("ORDER_BOT_LLM_CACHE")
         self.old_file = os.environ.get("ORDER_BOT_LLM_CACHE_FILE")
+        self.old_interval = os.environ.get("GEMINI_MIN_INTERVAL_SECONDS")
+        self.old_last_request_started = nlu_gemini._LAST_REQUEST_STARTED
         llm_cache._loaded.clear()
 
     def tearDown(self):
         nlu_gemini._call_gemini = self.old_call
         nlu_gemini.generate_json = self.old_generate
+        nlu_gemini._LAST_REQUEST_STARTED = self.old_last_request_started
         llm_cache._loaded.clear()
         if self.old_mode is None:
             os.environ.pop("ORDER_BOT_LLM_CACHE", None)
@@ -31,6 +34,28 @@ class GeminiAdapterTests(unittest.TestCase):
             os.environ.pop("ORDER_BOT_LLM_CACHE_FILE", None)
         else:
             os.environ["ORDER_BOT_LLM_CACHE_FILE"] = self.old_file
+        if self.old_interval is None:
+            os.environ.pop("GEMINI_MIN_INTERVAL_SECONDS", None)
+        else:
+            os.environ["GEMINI_MIN_INTERVAL_SECONDS"] = self.old_interval
+
+    def test_live_request_pacer_enforces_configured_start_interval(self):
+        clock = [100.0]
+        sleeps = []
+
+        def fake_sleep(seconds):
+            sleeps.append(seconds)
+            clock[0] += seconds
+
+        with patch.dict(os.environ, {"GEMINI_MIN_INTERVAL_SECONDS": "4"}):
+            with patch.object(nlu_gemini.time, "monotonic", side_effect=lambda: clock[0]):
+                with patch.object(nlu_gemini.time, "sleep", side_effect=fake_sleep):
+                    nlu_gemini._LAST_REQUEST_STARTED = None
+                    nlu_gemini._pace_request()
+                    clock[0] = 101.5
+                    nlu_gemini._pace_request()
+
+        self.assertEqual(sleeps, [2.5])
 
     def test_generate_json_passes_payload_and_parses(self):
         seen = {}

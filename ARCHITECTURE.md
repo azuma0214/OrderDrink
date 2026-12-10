@@ -47,7 +47,7 @@ flowchart LR
 
 模組函式簽名與例子以 `ports.py` 為準。NLU adapter 共用 `NLUPort.parse_message(text, context, menu_candidates) -> list[Operation]`；雲端、自架與假 adapter 使用同一份測試。
 
-目前已有 Gemini adapter：`adapters/nlu_gemini.py`，透過 `build_adapter()` 實作同一個 port。預設仍使用 `FakeNLU`；設定環境變數 `NLU=gemini` 可選用 Gemini。Gemini 金鑰由 `.env` 的 `GEMINI_API_KEY` 讀取，模型呼叫經 `contract.llm_cache.cached(...)`，CI 可用 replay。
+目前已有 Gemini adapter：`adapters/nlu_gemini.py`，透過 `build_adapter()` 實作同一個 port。預設仍使用 `FakeNLU`；設定環境變數 `NLU=gemini` 可選用 Gemini。Gemini 金鑰由 `.env` 的 `GEMINI_API_KEY` 讀取，模型呼叫經 `contract.llm_cache.cached(...)`，CI 可用 replay。實際 Gemini API 呼叫預設至少間隔 4 秒；可用 `GEMINI_MIN_INTERVAL_SECONDS` 調整，快取命中不會等待。
 
 內部型別位於 `core/types.py`：
 
