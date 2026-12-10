@@ -33,10 +33,19 @@ class Order:
 
 @dataclass
 class Operation:
-    """A proposed action from NLU; core validates it before changing state.
+    """An NLU proposal; the core validates and applies it using the real author.
+
+    For update/cancel/copy, ``target`` is ``"latest"``, a concrete order_id,
+    or None when the intent is clear but the target is ambiguous. In the last
+    case the core asks a clarification question and changes no order.
+
+    For add, absent drink details (size/sugar/ice) are None and the core may
+    create a pending order and ask for the missing details. An unrecognized
+    message or malformed NLU output is represented by no Operation (``[]``).
 
     ``fields`` is used only by update. Omitted keys mean unchanged; a key with
-    value None explicitly clears that field and may trigger clarification.
+    value None explicitly clears that field. NLU must omit fields not mentioned
+    by the user.
     """
 
     type: OperationType
@@ -48,7 +57,7 @@ class Operation:
     ice: str | None = None
     qty: int | None = None
     source_person: str | None = None
-    target: str | None = None  # "latest" or a concrete order_id
+    target: str | None = None  # "latest", order_id, or ambiguous/unresolved
     fields: dict[str, str | int | None] = field(default_factory=dict)
 
 
