@@ -1,0 +1,90 @@
+[
+  {
+    "id": "canonical_name",
+    "query": "四季春青茶",
+    "item_id": "TE03",
+    "candidate_ids": [
+      "TE03"
+    ],
+    "method": "exact"
+  },
+  {
+    "id": "alias_sijichun",
+    "query": "四季春",
+    "item_id": "TE03",
+    "candidate_ids": [
+      "TE03"
+    ],
+    "method": "exact"
+  },
+  {
+    "id": "alias_qingcha",
+    "query": "青茶",
+    "item_id": "TE03",
+    "candidate_ids": [
+      "TE03"
+    ],
+    "method": "exact"
+  },
+  {
+    "id": "alias_eight_ice_green",
+    "query": "八冰綠",
+    "item_id": "TE09",
+    "candidate_ids": [
+      "TE09"
+    ],
+    "method": "exact"
+  },
+  {
+    "id": "alias_珍奶",
+    "query": "珍奶",
+    "item_id": "CH02",
+    "candidate_ids": [
+      "CH02"
+    ],
+    "method": "exact"
+  },
+  {
+    "id": "normalized_spacing_punctuation",
+    "query": " 四季春， 青茶！ ",
+    "item_id": "TE03",
+    "candidate_ids": [
+      "TE03"
+    ],
+    "method": "exact"
+  },
+  {
+    "id": "typo_candidate_only",
+    "query": "四級春",
+    "item_id": null,
+    "candidate_ids": [
+      "TE03"
+    ],
+    "method": "fuzzy"
+  },
+  {
+    "id": "similar_but_unconfirmed",
+    "query": "烏龍綠",
+    "item_id": null,
+    "candidate_ids": [
+      "TE04"
+    ],
+    "method": "fuzzy"
+  },
+  {
+    "id": "not_on_menu",
+    "query": "美式咖啡",
+    "item_id": null,
+    "candidate_ids": [],
+    "method": null
+  },
+  {
+    "id": "exact_short_name_not_substring",
+    "query": "奶茶",
+    "item_id": "MK06",
+    "candidate_ids": [
+      "MK06"
+    ],
+    "method": "exact"
+  }
+]

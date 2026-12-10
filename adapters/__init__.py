@@ -1,1 +1,1 @@
-"""Replaceable adapters for NLU, menu lookup, audio, and image input."""
+"""Replaceable adapters for the order bot."""
