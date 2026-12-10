@@ -1,0 +1,3 @@
+# Optional Colab T4 runtime only. PyTorch is supplied by the selected Colab
+# CUDA runtime; keep these out of requirements-ci.txt and laptop installs.
+transformers==4.57.3
