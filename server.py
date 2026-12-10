@@ -76,7 +76,7 @@ else:
     DATA = os.environ.get("LINE_API_DATA_BASE", "https://api-data.line.me")
 
 import bot  # noqa: E402  你們的核心：new_state / handle / export_table
-from contract import Event  # noqa: E402
+from contract import Event, Reply  # noqa: E402
 
 TAIPEI = datetime.timezone(datetime.timedelta(hours=8))
 MEDIA = pathlib.Path(tempfile.mkdtemp(prefix="orderbot_media_"))   # 下載的語音、照片放這裡
@@ -86,37 +86,101 @@ names = {}                      # userId → 顯示名稱（查過就記住）
 
 
 # ── LINE port：所有和 LINE 說話的地方都在這四個函式 ──────────────────────────
-def call_line(url, body=None, headers=None):
+TIMEOUT = 8        # 單次對 LINE 的呼叫上限秒數（整個 webhook 要在 10 秒內回完）
+
+
+def call_line(url, body=None, headers=None, raw=False):
+    """對 LINE 送 HTTP 請求（帶 Authorization: Bearer）。有 body 用 POST(JSON)，否則 GET。
+    raw=True 回傳 bytes（下載檔案），否則回傳解析後的 JSON（空回應回 {}）。
+    失敗會丟例外；錯誤訊息只含狀態碼與網址路徑，不含 token。"""
     h = {"Authorization": f"Bearer {TOKEN}", **(headers or {})}
     data = None
+    if body is not None:
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        h["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=h, method="POST" if data is not None else "GET")
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        content = resp.read()
+    if raw:
+        return content
+    return json.loads(content) if content.strip() else {}
 
 
 def line_reply(reply_token, replies):
-    """把 bot 的 Reply 送回群組。一次最多 5 則；X-Order-Bot-Kind 告訴 score.py 每則是什麼。"""
+    """把 bot 的 Reply 送回群組。一次最多 5 則；X-Order-Bot-Kind 告訴 score.py 每則是什麼。
+    送出失敗只記錄診斷（不含 token／訊息全文），不讓整個 webhook 失敗。"""
+    replies = [r for r in replies if get(r, "text")][:5]
+    if not reply_token or not replies:
+        return False
+    body = {"replyToken": reply_token,
+            "messages": [{"type": "text", "text": str(get(r, "text"))[:5000]} for r in replies]}
+    kinds = ",".join(str(get(r, "kind") or "other") for r in replies)
+    try:
+        call_line(f"{API}/v2/bot/message/reply", body, {"X-Order-Bot-Kind": kinds})
+        return True
+    except Exception as ex:
+        print(f"✗ 回覆 LINE 失敗（{len(replies)} 則）：{type(ex).__name__} {getattr(ex, 'code', '')}")
+        return False
+
 
 def line_name(source):
     """查這個人在群組裡的顯示名稱；查不到就用 userId。"""
+    uid = source.get("userId")
+    if not uid:
+        return "unknown"
+    if uid in names:
+        return names[uid]
+    if source.get("groupId"):
+        url = f"{API}/v2/bot/group/{source['groupId']}/member/{uid}"
+    elif source.get("roomId"):
+        url = f"{API}/v2/bot/room/{source['roomId']}/member/{uid}"
+    else:
+        url = f"{API}/v2/bot/profile/{uid}"
+    try:
+        names[uid] = call_line(url).get("displayName") or uid
+    except Exception as ex:
+        print(f"✗ 查顯示名稱失敗：{type(ex).__name__} {getattr(ex, 'code', '')}，改用 userId")
+        return uid                      # 不記住失敗結果，下次再試
+    return names[uid]
 
 
 def line_content(message_id, suffix):
     """下載語音或照片，回傳檔案路徑（Event.file）。"""
+    data = call_line(f"{DATA}/v2/bot/message/{message_id}/content", raw=True)
+    path = MEDIA / f"{message_id}{suffix}"
+    path.write_bytes(data)
+    return str(path)
+
 
 def to_row(x):
-    """把 bot.export_table() 的一列轉成 dict，給 /table 回傳。"""
-    return {
-        "user": x.user,
-        "name": names.get(x.user, x.user),
-        "text": x.text,
-        "ts": x.ts.astimezone(TAIPEI).isoformat(),
-        "kind": x.kind,
-    }
+    """把 bot.export_table() 的一列轉成 dict，給 /table 回傳（欄位照 contract/types.py 的 OrderLine）。"""
+    if dataclasses.is_dataclass(x) and not isinstance(x, type):
+        return dataclasses.asdict(x)
+    return {f: get(x, f) for f in ("person", "item_id", "size", "sugar", "ice",
+                                    "qty", "price", "toppings", "status")}
 
 # ── 轉換：LINE 的格式 ⇄ 契約的格式 ─────────────────────────────────────────
 def get(obj, name):
     """Reply／OrderLine 可以是 dataclass，也可以是 dict。"""
+    if isinstance(obj, dict):
+        return obj.get(name)
+    return getattr(obj, name, None)
+
+
+SUFFIX = {"audio": ".m4a", "image": ".jpg"}
+
 
 def to_event(e):
     """把 LINE 的訊息事件轉成契約的 Event。"""
+    msg = e["message"]
+    typ = msg["type"]
+    ts = datetime.datetime.fromtimestamp(e.get("timestamp", 0) / 1000, TAIPEI).strftime("%H:%M:%S")
+    ev = Event(id=e.get("webhookEventId") or msg["id"], ts=ts, user=line_name(e["source"]), type=typ)
+    if typ == "text":
+        ev.text = msg.get("text", "")
+    elif typ in SUFFIX:
+        ev.file = line_content(msg["id"], SUFFIX[typ])
+    return ev
 
 # ── HTTP 伺服器：三個網址（contract/webhook.md §2）──────────────────────────
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -161,10 +225,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ev = to_event(e)                                     # 2. LINE → Event
                 with lock:                                           # 3. 呼叫你們的核心
                     st = states[group] if group in states else bot.new_state()
+                    duplicate = ev.id in st.seen_event_ids
                     states[group], replies = bot.handle(ev, st)
-                print(f"[{ev.ts}] {ev.user}：{ev.text or '（' + ev.type + '）'}")
-                for r in replies or []:
-                    print(f"    → {get(r, 'kind')}：{get(r, 'text')}")
+                # Connector smoke checks must exercise the LINE reply path even
+                # while the default fake NLU intentionally returns no operation.
+                if args.test and ev.type == "text" and not duplicate and not replies:
+                    replies = [Reply(
+                        to_event=ev.id,
+                        user=ev.user,
+                        text=f"收到：{ev.text or ''}",
+                        kind="other",
+                    )]
+                # 診斷只記類型與長度，不記訊息全文（個資）
+                print(f"[{ev.ts}] {ev.type} id={ev.id[:8]} len={len(ev.text or '')} → {len(replies or [])} 則回覆"
+                      f"（{','.join(str(get(r, 'kind')) for r in replies or [])}）")
                 line_reply(e.get("replyToken"), list(replies or []))  # 4. Reply → LINE
             except Exception:
                 print("✗ 處理這則訊息時出錯（下面是錯誤訊息；多半在 bot.py）：")
