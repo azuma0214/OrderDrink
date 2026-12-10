@@ -89,6 +89,7 @@ class OrderContext:
 class ParseContext:
     """Context needed to resolve references such as '+1' and 'change mine'."""
 
+    author: str
     orders: tuple[OrderContext, ...] = ()  # chronological order
     pending_order_ids: tuple[str, ...] = ()
     is_closed: bool = False

@@ -1,33 +1,90 @@
-"""假的核心（stub）：還沒有點餐邏輯，只會回「收到」。
+"""Contract adapter: connect incoming Events, replaceable ports, and core logic."""
+from __future__ import annotations
 
-和 server.py 一起放在 repo 最上層，就能先把 LINE 接通、讓 `score.py --smoke` 全部 ✓。
-之後把這三個函式換成你們真正的核心；server.py 補完之後就不用為了 bot.py 再改。
+import importlib
+import os
 
-契約（contract/bot_api.py）：
-    new_state()                    -> 一個群組的狀態（格式你們自己定）
-    handle(event, state)           -> (新的 state, [Reply, ...])
-    export_table(state)            -> [OrderLine, ...]：結單後的表
-"""
-from contract import Reply
+from adapters.fake import (
+    FakeImageText,
+    FakeNLU,
+    FakeSpeechToText,
+    load_menu_candidates,
+)
+from core.logic import apply_operation, export_orders
+from core.types import OrderContext, OrderState, ParseContext
 
 
-def new_state():
-    return {"seen": set()}
+def _selected_nlu():
+    """Choose an NLU adapter; fake is the safe default for Step 1 and CI."""
+    name = os.environ.get("ORDER_BOT_NLU", os.environ.get("NLU", "fake")).strip().lower()
+    if name == "fake":
+        return FakeNLU()
+    module_name = f"adapters.nlu_{name}"
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError as exc:
+        raise RuntimeError(
+            f"NLU={name!r} was selected, but {module_name} is not implemented yet; use NLU=fake."
+        ) from exc
+    factory = getattr(module, "build_adapter", None)
+    if not callable(factory):
+        raise RuntimeError(f"{module_name} must provide build_adapter().")
+    return factory()
+
+
+def new_state() -> OrderState:
+    return OrderState()
+
+
+def _parse_context(state: OrderState, author: str) -> ParseContext:
+    orders = tuple(
+        OrderContext(
+            order_id=order.order_id,
+            person=order.person,
+            item_id=order.item_id,
+            item_query=order.item_query,
+            size=order.size,
+            sugar=order.sugar,
+            ice=order.ice,
+            qty=order.qty,
+            status=order.status,
+        )
+        for order in state.orders
+        if order.status != "cancelled"
+    )
+    pending = tuple(order.order_id for order in state.orders if order.status == "待確認")
+    return ParseContext(
+        author=author,
+        orders=orders,
+        pending_order_ids=pending,
+        is_closed=state.is_closed,
+    )
 
 
 def handle(event, state):
-    if event.id in state["seen"]:              # LINE 重送同一則：只算一次
+    """Process one contract Event and return updated state plus contract Replies."""
+    if event.id in state.seen_event_ids:
         return state, []
-    state["seen"].add(event.id)
-    if event.type == "text":
-        text = f"收到：{event.text}"
-    elif event.type in ("audio", "image"):
-        kind = "語音" if event.type == "audio" else "照片"
-        text = f"收到{kind}（存在 {event.file}）"
-    else:                                      # 貼圖：不用回
+    state.seen_event_ids.add(event.id)
+
+    if state.is_closed or event.type == "sticker":
         return state, []
-    return state, [Reply(to_event=event.id, user=event.user, text=text, kind="other")]
+
+    text = event.text or ""
+    if event.type == "audio":
+        text = FakeSpeechToText().transcribe(event.file or "")
+    elif event.type == "image":
+        text = FakeImageText().extract_text(event.file or "")
+    if not text.strip():
+        return state, []
+
+    nlu = _selected_nlu()
+    operations = nlu.parse_message(text, _parse_context(state, event.user), load_menu_candidates())
+    replies = []
+    for operation in operations:
+        replies.extend(apply_operation(state, event.user, event.id, operation))
+    return state, replies
 
 
 def export_table(state):
-    return []                                  # 還沒有點餐邏輯：表是空的
+    return export_orders(state)
