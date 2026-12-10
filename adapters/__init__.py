@@ -1,1 +1,1 @@
-﻿"""Replaceable adapters for menu, language, and media ports."""
+"""Replaceable adapters for the order bot."""

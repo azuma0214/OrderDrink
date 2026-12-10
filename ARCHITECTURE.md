@@ -47,18 +47,22 @@ flowchart LR
 
 模組函式簽名與例子以 `ports.py` 為準。NLU adapter 共用 `NLUPort.parse_message(text, context, menu_candidates) -> list[Operation]`；雲端、自架與假 adapter 使用同一份測試。
 
+目前已有 Gemini adapter：`adapters/nlu_gemini.py`，透過 `build_adapter()` 實作同一個 port。預設仍使用 `FakeNLU`；設定環境變數 `NLU=gemini` 可選用 Gemini。Gemini 金鑰由 `.env` 的 `GEMINI_API_KEY` 讀取，模型呼叫經 `contract.llm_cache.cached(...)`，CI 可用 replay。
+
 內部型別位於 `core/types.py`：
 
 - `OrderState`：一個群組／事件紀錄的訂單、已處理事件 ID、結單狀態與訂單流水號。
 - `Order`：訂單識別碼、飲料主人、代點者、品項查詢與 ID、規格、數量、總價、狀態及來源事件 ID。
 - `Operation`：NLU 提出的 `add`、`copy`、`update`、`cancel` 動作；核心負責驗證與套用。
-- `ParseContext`、`MenuCandidate`：傳給 NLU 的最小訂單摘要與允許選擇的菜單候選。
+- `ParseContext`、`MenuCandidate`：傳給 NLU 的訊息作者、最小訂單摘要與允許選擇的菜單候選。
 
 更新操作的 `fields` 僅包含要修改的鍵；未出現的鍵保持原值。若鍵存在且值為 `None`，代表明確清除此欄位。新增操作中的未知欄位可為 `None`，不得猜測。
 
 修改與取消目標 `target` 使用 `"latest"` 或明確的 `order_id`。`+1` 指向當時最近點的訂單；「跟某人一樣」只在來源唯一時指定該訂單 ID。若「跟某人一樣」有多筆來源，或「改我的」無法決定目標，NLU 回傳意圖明確但 `target=None` 的操作，由核心追問且不改表。`copy` 可用 `source_person` 表示來源人，但核心仍需確認唯一目標。所有修改／取消都要由核心用實際 `Event.user` 檢查該使用者是否為訂單的 `person` 或 `created_by`。
 
 `update.fields` 只包含使用者明確提及的欄位；省略代表維持原值，欄位存在且值為 `None` 才代表清除。NLU 不得把未提及欄位放進 `fields`。
+
+**步驟 1 實作範圍：**假 NLU 預設回傳 `[]`；核心目前只套用 `add`，並驗證品項、計算價格及建立待確認訂單。`copy`、`update`、`cancel` 的規則先固定介面，實作留到後續 L1／追問工作。
 
 ## 5. 設定和金鑰
 

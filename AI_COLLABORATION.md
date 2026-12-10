@@ -19,3 +19,7 @@
 - Phase 2 契約檢查通過；目前核心仍是 stub，因此不代表訂單流程已整合完成。
 - 評估器讀取了 6 筆課程媒體，但目前環境沒有 Whisper、Tesseract，故沒有真實辨識結果，也尚未校準模型信心或 embedding 門檻。
 - 照片 OCR 文字已能走共用 callback；多人物、多杯的實際草稿解析仍待共用 NLU／核心接入後驗證。
+
+## Follow-up after dev core became available (2026-12-10)
+
+The remote `dev` branch gained `core.logic` and the NLU adapter after the earlier placeholder status was written. I merged `origin/dev` into `feature/menu-media`, resolved `bot.py` and `ports.py`, and connected ASR/OCR text to the actual `NLUPort` → `apply_operation()` path. Added mocked integration tests verify audio-to-one-order and image-to-multiple-orders. Full suite now reports 48 passed and 4 subtests passed; Phase 2 contract check passes. Real Whisper/Tesseract execution is still pending because these optional packages are not installed in this local Python environment.

@@ -1,21 +1,11 @@
-﻿# Wiring media into the shared order flow
+﻿# Media input integration
 
-`bot.handle()` routes plain text, ASR transcription, and OCR text through the same callback. Install the shared core callback once during app startup:
+`bot.handle()` now sends text Events, ASR transcription, and OCR text through the same NLU and core path.
 
-```python
-from adapters.asr import WhisperASR
-from adapters.vision import VisionAdapter
-from bot import configure_input_adapters
-from core.handler import handle_text  # the team's core implementation
+- Audio uses `WhisperASR.transcribe(Event.file)` and routes successful, sufficiently confident text to NLU. Empty/error results and confidence below `0.55` return a clarification without creating an order.
+- Images use `VisionAdapter.extract_text(Event.file)`. OCR text goes to NLU as text; the NLU may return multiple `add` operations for a page with several people/drinks.
+- `bot._process_text()` passes NLU operations to `core.logic.apply_operation()`. For add operations, `item_id` is replaced by the menu resolver result; only a unique exact name/alias is accepted. Fuzzy and ambiguous matches remain unresolved and core asks for clarification.
+- NLU selection remains controlled by `ORDER_BOT_NLU` (`fake` by default; `gemini` selects the Gemini adapter). Tests inject fake media adapters and mock Gemini JSON; they do not need model packages or credentials.
+- `configure_input_adapters()` is available for tests or a different deployment backend. Its optional `text_handler(event, text, state)` callback overrides the built-in NLU/core path only when explicitly supplied.
 
-configure_input_adapters(
-    asr=WhisperASR(),
-    vision=VisionAdapter(),
-    text_handler=handle_text,
-    min_audio_confidence=0.55,
-)
-```
-
-The callback signature is `handle_text(event, text, state) -> (state, list[Reply])`. It should use `event.user` for authorization and feed the text into the common NLU path. Image OCR returns text only; it does not ask a vision model to create order JSON. The NLU may return multiple operations for a page containing multiple people or drinks. Failed/empty OCR and failed/empty or low-confidence ASR return a clarification and do not call the shared handler.
-
-`core.handler` is a placeholder module name in this example: the current `dev` branch still has no order core. Replace it with the actual agreed core callback when that implementation is merged. Until configured, `bot.handle()` acknowledges text but reports media recognition without applying an order.
+The adapter unit tests verify error and confidence behavior. Integration tests verify that transcribed audio creates one core order and OCR text can produce multiple orders. Real Whisper/Tesseract recognition and confidence calibration are still measured with `python -m tools.evaluate_media` in the configured Colab runtime.

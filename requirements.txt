@@ -7,3 +7,4 @@
 # 查自己裝的版本：pip show 套件名稱
 
 python-dotenv==1.2.2      # server.py 用 load_dotenv() 讀 .env
+google-genai==3.9.0      # adapters/nlu_gemini.py 用 Gemini API
