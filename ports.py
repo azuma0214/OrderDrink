@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core.types import MenuCandidate, Operation, ParseContext
+from core.types import MatchResult, MenuCandidate, Operation, OrderDraft, ParseContext, Transcription
 
 
 class NLUPort(Protocol):
@@ -35,13 +35,13 @@ class NLUPort(Protocol):
 
 
 class SpeechToTextPort(Protocol):
-    def transcribe(self, file_path: str) -> str:
-        """Convert an audio file to text; return an empty string on unusable input."""
+    def transcribe(self, file_path: str) -> Transcription:
+        """Return text, confidence estimate, and explicit error information."""
         ...
 
 
 class ImageTextPort(Protocol):
-    def extract_text(self, file_path: str) -> str:
+    def extract_text(self, file_path: str) -> Transcription:
         """Transcribe visible text in reading order without interpreting the order."""
         ...
 
@@ -51,3 +51,17 @@ class MenuMatchPort(Protocol):
         """Return plausible menu candidates; an empty list means no safe match."""
         ...
 
+    def resolve(
+        self,
+        query: str,
+        candidates: list[MenuCandidate] | None = None,
+    ) -> MatchResult | None:
+        """Resolve exact names; uncertain matches require confirmation."""
+        ...
+
+
+
+class PhotoOrderPort(Protocol):
+    def extract_orders(self, file_path: str) -> list[OrderDraft]:
+        """Return one draft per drink/person; unreadable fields remain None."""
+        ...

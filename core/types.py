@@ -11,6 +11,7 @@ from typing import Literal, TypeAlias
 
 OrderStatus: TypeAlias = Literal["ok", "待確認", "cancelled"]
 OperationType: TypeAlias = Literal["add", "copy", "update", "cancel"]
+MatchMethod: TypeAlias = Literal["exact", "ambiguous_exact", "fuzzy", "embedding"]
 
 
 @dataclass
@@ -68,6 +69,45 @@ class MenuCandidate:
     item_id: str
     name: str
     aliases: tuple[str, ...] = ()
+    score: float | None = None
+    method: str = "candidate"
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    """Traceable result; uncertain matches carry no item_id."""
+
+    query: str
+    item_id: str | None
+    confidence: float | None
+    method: MatchMethod
+    candidates: tuple[MenuCandidate, ...] = ()
+    needs_confirmation: bool = False
+
+
+@dataclass(frozen=True)
+class Transcription:
+    """ASR/OCR result with an estimated confidence and stable error code."""
+
+    text: str
+    confidence: float | None
+    error: str | None = None
+
+
+@dataclass
+class OrderDraft:
+    """One proposed drink; unknown or unreadable values remain None."""
+
+    person: str | None = None
+    item_query: str | None = None
+    item_id: str | None = None
+    size: str | None = None
+    sugar: str | None = None
+    ice: str | None = None
+    qty: int | None = None
+    field_confidence: dict[str, float | None] = field(default_factory=dict)
+    source_line: str | None = None
+    needs_confirmation: bool = False
 
 
 @dataclass(frozen=True)
