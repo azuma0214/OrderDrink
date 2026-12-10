@@ -107,3 +107,27 @@ class GeminiAdapterTests(unittest.TestCase):
     def test_nlu_returns_empty_for_non_order_or_bad_schema(self):
         nlu_gemini.generate_json = lambda *args, **kwargs: {"unexpected": []}
         self.assertEqual(nlu_gemini.GeminiNLU().parse_message("聊天", ParseContext(), []), [])
+
+    def test_ambiguous_copy_target_is_preserved_for_core_clarification(self):
+        nlu_gemini.generate_json = lambda *args, **kwargs: {
+            "operations": [{
+                "type": "copy", "person": None, "source_person": "Amy",
+                "target": None, "qty": 1,
+            }]
+        }
+        ops = nlu_gemini.GeminiNLU().parse_message(
+            "跟 Amy 一樣", ParseContext(), [MenuCandidate("TE03", "四季春青茶")]
+        )
+        self.assertEqual(len(ops), 1)
+        self.assertEqual(ops[0].type, "copy")
+        self.assertIsNone(ops[0].target)
+
+    def test_update_keeps_only_explicit_fields(self):
+        nlu_gemini.generate_json = lambda *args, **kwargs: {
+            "operations": [{
+                "type": "update", "target": "order-001",
+                "fields": {"size": "L"},
+            }]
+        }
+        ops = nlu_gemini.GeminiNLU().parse_message("改大杯", ParseContext(), [])
+        self.assertEqual(ops[0].fields, {"size": "L"})
