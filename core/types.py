@@ -1,0 +1,96 @@
+"""Internal domain types for the Phase 2 order bot.
+
+These types are private to the application. The external ``contract`` package
+and its Event/Reply/OrderLine types remain unchanged.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Literal, TypeAlias
+
+
+OrderStatus: TypeAlias = Literal["ok", "待確認", "cancelled"]
+OperationType: TypeAlias = Literal["add", "copy", "update", "cancel"]
+
+
+@dataclass
+class Order:
+    """One logical drink order. price is total price (unit price * qty)."""
+
+    order_id: str
+    person: str
+    created_by: str
+    item_id: str | None = None
+    item_query: str = ""
+    size: str | None = None
+    sugar: str | None = None
+    ice: str | None = None
+    qty: int = 1
+    price: int | None = None
+    status: OrderStatus = "待確認"
+    source_event_id: str = ""
+
+
+@dataclass
+class Operation:
+    """A proposed action from NLU; core validates it before changing state.
+
+    ``fields`` is used only by update. Omitted keys mean unchanged; a key with
+    value None explicitly clears that field and may trigger clarification.
+    """
+
+    type: OperationType
+    person: str | None = None
+    item_query: str | None = None
+    item_id: str | None = None
+    size: str | None = None
+    sugar: str | None = None
+    ice: str | None = None
+    qty: int | None = None
+    source_person: str | None = None
+    target: str | None = None  # "latest" or a concrete order_id
+    fields: dict[str, str | int | None] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class MenuCandidate:
+    """A menu item and aliases that NLU is allowed to select."""
+
+    item_id: str
+    name: str
+    aliases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class OrderContext:
+    """Minimal order summary supplied to NLU, not mutable application state."""
+
+    order_id: str
+    person: str
+    item_id: str | None
+    item_query: str
+    size: str | None
+    sugar: str | None
+    ice: str | None
+    qty: int
+    status: OrderStatus
+
+
+@dataclass(frozen=True)
+class ParseContext:
+    """Context needed to resolve references such as '+1' and 'change mine'."""
+
+    orders: tuple[OrderContext, ...] = ()  # chronological order
+    pending_order_ids: tuple[str, ...] = ()
+    is_closed: bool = False
+
+
+@dataclass
+class OrderState:
+    """Mutable state for one group/event log."""
+
+    orders: list[Order] = field(default_factory=list)
+    seen_event_ids: set[str] = field(default_factory=set)
+    is_closed: bool = False
+    next_order_number: int = 1
+
