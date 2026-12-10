@@ -1,4 +1,4 @@
-﻿"""Evaluate speech/OCR adapters against the course Phase 2 media_text labels."""
+"""Evaluate speech/OCR adapters against the course Phase 2 media_text labels."""
 from __future__ import annotations
 
 import argparse
@@ -27,6 +27,13 @@ def _edit_distance(left: str, right: str) -> int:
 
 def normalized_characters(text: str) -> str:
     return "".join(char for char in text if not char.isspace() and not re.match(r"[，。！？、；：,.!?;:]", char))
+
+
+def evaluation_cer(reference: str, hypothesis: str, *, error: str | None) -> float | None:
+    """Return CER only for successful, non-empty recognizer output."""
+    if error or not hypothesis.strip():
+        return None
+    return character_error_rate(reference, hypothesis)
 
 
 def character_error_rate(reference: str, hypothesis: str) -> float | None:
@@ -59,7 +66,7 @@ def evaluate(data_dir: Path, *, asr: Any, vision: Any) -> list[dict[str, Any]]:
                 "hypothesis": result.text,
                 "confidence": result.confidence,
                 "error": result.error,
-                "cer": character_error_rate(expected, result.text),
+                "cer": evaluation_cer(expected, result.text, error=result.error),
                 "latency_seconds": round(elapsed, 3),
             })
     return rows
@@ -79,9 +86,10 @@ def main() -> int:
         print(f"  辨識：{row['hypothesis']}")
     valid = [row["cer"] for row in rows if row["cer"] is not None]
     if valid:
-        print(f"\n媒體 {len(rows)} 則；平均 CER {sum(valid) / len(valid):.3f}（僅計有辨識文字者 {len(valid)} 則）")
+        print(f"\nMedia {len(rows)}; usable {len(valid)}; mean CER {sum(valid) / len(valid):.3f}")
     else:
-        print(f"\n媒體 {len(rows)} 則；目前沒有可計算 CER 的結果。")
+        failed = sum(bool(row["error"]) or not row["hypothesis"].strip() for row in rows)
+        print(f"\nMedia {len(rows)}; usable 0; failed/blank {failed}; no CER to report.")
     if args.report:
         args.report.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"本機報告：{args.report}")
