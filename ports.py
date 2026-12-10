@@ -21,8 +21,15 @@ class NLUPort(Protocol):
 
         Example: a text requesting a large half-sugar tea returns an ``add``
         Operation with item_query, size="L", sugar="半糖", and qty=1.
-        Return [] for non-orders or invalid/unusable model output. The core,
-        not the adapter, decides whether to clarify and validates all fields.
+        If an add intent is clear but size/sugar/ice are missing, return an
+        ``add`` with those values None. If an update/cancel/copy intent is clear
+        but its target is ambiguous, return that operation with target=None.
+        Return [] for non-orders or malformed/unusable model output. The core,
+        using the real Event.user, validates permissions, updates state,
+        computes prices, and decides when/how to clarify.
+
+        For update, ``fields`` contains only user-mentioned fields; omitted
+        keys remain unchanged, while an explicit None clears that field.
         """
         ...
 

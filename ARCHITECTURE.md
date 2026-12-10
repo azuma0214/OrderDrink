@@ -37,8 +37,8 @@ flowchart LR
 1. LINE 接頭或 score.py 將訊息轉成 `contract.Event`，呼叫 `bot.handle(event, state)`。
 2. `bot.py` 對重複 `event.id` 去重；語音／照片先透過對應 port 轉成文字，貼圖不產生訂單操作。
 3. 核心建立 `ParseContext` 和菜單候選，呼叫 NLU `parse_message(text, context, menu_candidates)`。
-4. NLU 回傳 `Operation` 提案。核心驗證操作、菜單 ID、欄位、權限及結單狀態，再更新 `OrderState`；不合法或無權限的操作不改表。
-5. 若飲料資料缺漏，核心產生 `kind="clarify"` 的 `Reply`；資料完整則產生確認回覆。收到 `/結單` 時產生 `kind="summary"`。
+4. NLU 回傳 `Operation` 提案。核心以實際 `Event.user` 驗證權限、菜單 ID、欄位及結單狀態，再更新 `OrderState`；不合法或無權限的操作不改表。修改／取消只有訂單所屬者 `person` 或原代點者 `created_by` 可以執行。取消保留內部紀錄並設為 `cancelled`。
+5. 明確的新點若缺大小、甜度或冰塊，核心建立待確認訂單並以 `kind="clarify"` 一次詢問缺項；回答後由核心更新同一筆待確認訂單。非點單、JSON 格式錯誤或無法辨識操作時，NLU 回傳 `[]`，不新增訂單。收到 `/結單` 時產生 `kind="summary"`。
 6. `export_table(state)` 將有效訂單轉成 `contract.OrderLine`；取消列不輸出，未補齊列輸出 `status="待確認"`，未知欄位及未知價格為 `None`。
 
    **待全組確認的邊界情況：**外部 `OrderLine.item_id` 必須是字串，但內部 `Order.item_id` 可為 `None`。依 `phase2-guide.md`，品項無法對到菜單時不新增該列，只回追問；因此不會把未知品項輸出到外部表格。
@@ -56,7 +56,9 @@ flowchart LR
 
 更新操作的 `fields` 僅包含要修改的鍵；未出現的鍵保持原值。若鍵存在且值為 `None`，代表明確清除此欄位。新增操作中的未知欄位可為 `None`，不得猜測。
 
-`copy` 的 `source_person` 若對應多筆訂單，NLU 應依 `ParseContext` 指定 `target` 訂單 ID；單靠人名無法唯一決定時回傳空操作，讓核心追問。修改與取消也使用 `target`（`latest` 或 `order_id`），核心仍須檢查呼叫者權限。
+修改與取消目標 `target` 使用 `"latest"` 或明確的 `order_id`。`+1` 指向當時最近點的訂單；「跟某人一樣」只在來源唯一時指定該訂單 ID。若「跟某人一樣」有多筆來源，或「改我的」無法決定目標，NLU 回傳意圖明確但 `target=None` 的操作，由核心追問且不改表。`copy` 可用 `source_person` 表示來源人，但核心仍需確認唯一目標。所有修改／取消都要由核心用實際 `Event.user` 檢查該使用者是否為訂單的 `person` 或 `created_by`。
+
+`update.fields` 只包含使用者明確提及的欄位；省略代表維持原值，欄位存在且值為 `None` 才代表清除。NLU 不得把未提及欄位放進 `fields`。
 
 ## 5. 設定和金鑰
 
