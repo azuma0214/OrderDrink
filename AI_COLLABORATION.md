@@ -23,3 +23,7 @@
 ## Follow-up after dev core became available (2026-12-10)
 
 The remote `dev` branch gained `core.logic` and the NLU adapter after the earlier placeholder status was written. I merged `origin/dev` into `feature/menu-media`, resolved `bot.py` and `ports.py`, and connected ASR/OCR text to the actual `NLUPort` → `apply_operation()` path. Added mocked integration tests verify audio-to-one-order and image-to-multiple-orders. Full suite now reports 48 passed and 4 subtests passed; Phase 2 contract check passes. Real Whisper/Tesseract execution is still pending because these optional packages are not installed in this local Python environment.
+
+## Follow-up: model evaluation setup (2026-12-10)
+
+Prepared `media/evaluate_media_colab.ipynb` for a T4 run comparing Whisper `tiny` and `small` against the six course media labels. Added provisional confidence-cutoff calculation for audio and image rows, using zero-CER acceptance with zero false accepts, and Tesseract mean word confidence. Updated Whisper to use fp16 only on CUDA. Unit tests cover these behaviors with fake models. The notebook has not been executed; no real model scores or thresholds are claimed.

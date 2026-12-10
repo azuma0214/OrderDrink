@@ -35,7 +35,10 @@ class WhisperASR:
         if not path.is_file():
             return Transcription("", None, "audio_file_not_found")
         try:
-            result = self._get_model().transcribe(str(path), language="zh", fp16=False)
+            model = self._get_model()
+            device = getattr(model, "device", None)
+            use_fp16 = getattr(device, "type", "") == "cuda"
+            result = model.transcribe(str(path), language="zh", fp16=use_fp16)
             text = str(result.get("text") or "").strip()
             if not text:
                 return Transcription("", 0.0, "empty_transcription")

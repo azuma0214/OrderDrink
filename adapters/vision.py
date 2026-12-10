@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Callable
@@ -24,6 +24,23 @@ class VisionAdapter:
             self._ocr = (pytesseract, Image)
         return self._ocr
 
+    @staticmethod
+    def _tesseract_confidence(pytesseract: Any, image: Any) -> float | None:
+        """Mean word confidence from Tesseract, scaled to [0, 1]."""
+        try:
+            data = pytesseract.image_to_data(
+                image, lang="chi_tra+eng", output_type=pytesseract.Output.DICT
+            )
+            scores = [
+                float(score) / 100.0
+                for score, word in zip(data.get("conf", []), data.get("text", []))
+                if str(word).strip() and float(score) >= 0
+            ]
+            return sum(scores) / len(scores) if scores else None
+        except Exception:
+            # OCR text is still useful; lack of a confidence API remains explicit.
+            return None
+
     def extract_text(self, file_path: str) -> Transcription:
         path = Path(file_path)
         if not path.is_file():
@@ -31,19 +48,23 @@ class VisionAdapter:
         try:
             if isinstance(self._ocr, tuple):
                 pytesseract, image_module = self._ocr
-                text = pytesseract.image_to_string(image_module.open(path), lang="chi_tra+eng")
+                image = image_module.open(path)
+                text = pytesseract.image_to_string(image, lang="chi_tra+eng")
+                confidence = self._tesseract_confidence(pytesseract, image)
             else:
                 engine = self._get_ocr()
                 if isinstance(engine, tuple):
                     pytesseract, image_module = engine
-                    text = pytesseract.image_to_string(image_module.open(path), lang="chi_tra+eng")
+                    image = image_module.open(path)
+                    text = pytesseract.image_to_string(image, lang="chi_tra+eng")
+                    confidence = self._tesseract_confidence(pytesseract, image)
                 else:
                     text = engine.extract_text(str(path))
+                    confidence = getattr(engine, "confidence", None)
             text = "\n".join(line.strip() for line in str(text).splitlines() if line.strip())
             if not text:
                 return Transcription("", 0.0, "empty_ocr")
-            # Tesseract's plain string API has no calibrated confidence score.
-            return Transcription(text, None)
+            return Transcription(text, confidence)
         except Exception as exc:
             return Transcription("", None, f"ocr_failed:{type(exc).__name__}")
 

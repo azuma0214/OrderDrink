@@ -17,3 +17,28 @@ def test_failed_or_blank_recognition_is_not_a_cer_score():
     assert evaluation_cer(ref, "", error="asr_failed:ModuleNotFoundError") is None
     assert evaluation_cer(ref, "", error=None) is None
     assert evaluation_cer(ref, "\u4e00\u676f\u8336", error=None) == 0.5
+
+
+
+def test_confidence_calibration_chooses_zero_false_accept_threshold():
+    from tools.evaluate_media import calibrate_confidence_threshold
+    rows = [
+        {"type": "audio", "error": None, "confidence": 0.95, "cer": 0.0},
+        {"type": "audio", "error": None, "confidence": 0.90, "cer": 0.25},
+        {"type": "audio", "error": None, "confidence": 0.60, "cer": 0.0},
+        {"type": "image", "error": None, "confidence": 0.99, "cer": 0.0},
+    ]
+    result = calibrate_confidence_threshold(rows, max_cer=0.0)
+    assert result["threshold"] == 0.95
+    assert result["sample_count"] == 3
+    assert result["correct_accepts"] == 1
+    assert result["false_accepts"] == 0
+
+
+def test_confidence_calibration_reports_no_data_without_real_recognitions():
+    from tools.evaluate_media import calibrate_confidence_threshold
+    result = calibrate_confidence_threshold([
+        {"type": "audio", "error": "missing_model", "confidence": None, "cer": None},
+    ])
+    assert result["status"] == "no_data"
+    assert result["threshold"] is None

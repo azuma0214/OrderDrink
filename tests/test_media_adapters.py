@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 from core.types import OrderDraft, Transcription
 from adapters.asr import CallableASR
 from adapters.vision import VisionAdapter
@@ -95,3 +95,58 @@ def test_adapter_imports_do_not_load_large_model_packages():
     assert "transformers" not in sys.modules
     assert "whisper" not in sys.modules
     assert "pytesseract" not in sys.modules
+
+
+
+def test_whisper_asr_enables_fp16_only_for_cuda(tmp_path):
+    from types import SimpleNamespace
+    from adapters.asr import WhisperASR
+
+    audio = tmp_path / "tiny-fixture.wav"
+    audio.write_bytes(b"audio")
+
+    class FakeWhisper:
+        device = SimpleNamespace(type="cuda")
+        seen_fp16 = None
+        def transcribe(self, _path, **kwargs):
+            self.seen_fp16 = kwargs["fp16"]
+            return {"text": "\u8336", "segments": [{"avg_logprob": -0.1}]}
+
+    class FakeConverter:
+        def convert(self, text):
+            return text
+
+    model = FakeWhisper()
+    result = WhisperASR(model=model, converter=FakeConverter()).transcribe(str(audio))
+    assert model.seen_fp16 is True
+    assert result.text == "\u8336"
+    assert result.confidence is not None and 0 < result.confidence < 1
+
+
+
+def test_tesseract_word_confidence_is_scaled_to_zero_one(tmp_path):
+    from types import SimpleNamespace
+
+    image_path = tmp_path / "ocr-fixture.jpg"
+    image_path.write_bytes(b"synthetic image")
+    fake_image = object()
+
+    class FakeImageModule:
+        @staticmethod
+        def open(_path):
+            return fake_image
+
+    class FakeTesseract:
+        Output = SimpleNamespace(DICT="dict")
+        @staticmethod
+        def image_to_string(_image, **_kwargs):
+            return "\u56db\u5b63\u6625"
+        @staticmethod
+        def image_to_data(_image, **_kwargs):
+            return {"text": ["", "\u56db\u5b63", "\u6625"], "conf": ["-1", "80", "40"]}
+
+    adapter = VisionAdapter(ocr=(FakeTesseract, FakeImageModule))
+    result = adapter.extract_text(str(image_path))
+    assert result.text == "\u56db\u5b63\u6625"
+    assert abs(result.confidence - 0.6) < 1e-12
+    assert result.error is None

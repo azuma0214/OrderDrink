@@ -11,3 +11,8 @@ py -m tools.evaluate_media --asr-model tiny
 Speech evaluation requires the optional Whisper package, FFmpeg, and OpenCC for Simplified-to-Traditional conversion. Image OCR requires Pillow, the Tesseract executable, and its Traditional Chinese language data. Those dependencies are loaded only when their adapter methods run; they are not needed for import or tests. The tool prints per-file character error rate, confidence, error code, and latency. It exits nonzero when an adapter reports an error. `--report <path>` writes recognized course text locally; do not commit generated reports.
 
 For app integration, pass the `Event.file` path directly to the configured adapter. The server should manage temporary upload lifetime. Do not log media paths or commit real recordings, handwriting, names, or order images. OCR returns line text only; the shared NLU parser must create drafts/operations and preserve unknown fields.
+# Colab model run
+
+For a T4 run that compares Whisper `tiny` and `small`, installs Tesseract plus Traditional Chinese language data, and reports provisional zero-false-accept confidence thresholds, open `evaluate_media_colab.ipynb` in Colab. The notebook is prepared but has not yet been executed in a Colab runtime.
+
+The local Python 3.15 environment does not have Whisper, FFmpeg, or Tesseract installed. Use Colab for model results; the adapter test suite continues to run without these optional dependencies.
