@@ -1,5 +1,5 @@
 """Deterministic tests for the initial order-add core slice."""
-from core.logic import apply_operation, export_orders
+from core.logic import apply_operation, build_closing_summary, close_orders, export_orders
 from core.types import Operation, OrderState
 
 
@@ -74,3 +74,46 @@ def test_fake_nlu_keeps_bot_wired_but_returns_no_orders():
     )
     assert replies == []
     assert bot.export_table(state) == []
+
+
+def test_closing_summary_includes_grouped_total_and_per_person_amounts():
+    state = OrderState()
+    for author, event_id, person in [
+        ("Amy", "e1", "Amy"), ("Amy", "e2", "Amy"), ("Amy", "e3", "Ben")
+    ]:
+        apply_operation(
+            state,
+            author=author,
+            event_id=event_id,
+            operation=Operation(
+                type="add", person=person, item_id="TE03", item_query="四季春青茶",
+                size="M", sugar="微糖", ice="去冰", qty=1,
+            ),
+        )
+
+    text = build_closing_summary(state)
+    assert "四季春青茶 中杯 微糖 去冰 ×2 — NT$80" in text
+    assert "共 3 杯，確定的金額 NT$120" in text
+    assert "Amy：NT$80" in text
+    assert "Ben：NT$40" in text
+
+
+def test_closing_reply_is_scoreable_and_closes_state():
+    from contract import Event
+    import bot
+
+    state = OrderState()
+    state, replies = bot.handle(
+        Event(id="close", ts="12:00:00", user="Amy", type="text", text="/結單"),
+        state,
+    )
+
+    assert state.is_closed is True
+    assert len(replies) == 1
+    assert replies[0].kind == "summary"
+    assert "共 0 杯" in replies[0].text
+    _, ignored = bot.handle(
+        Event(id="after-close", ts="12:01:00", user="Amy", type="text", text="/結單"),
+        state,
+    )
+    assert ignored == []

@@ -151,3 +151,61 @@ def export_orders(state: OrderState):
             )
         )
     return result
+
+
+def build_closing_summary(state: OrderState) -> str:
+    """Build a deterministic closing message from the current validated order table."""
+    menu = _menu_data()
+    items = {item["id"]: item for item in menu["items"]}
+    size_names = menu.get("size_names", {})
+    rows = export_orders(state)
+    lines = [f"【{menu.get('store', '飲料店')}】"]
+    person_totals: dict[str, int] = {}
+    people_with_unknown: set[str] = set()
+    total_cups = 0
+    known_total = 0
+
+    for row in rows:
+        total_cups += row.qty
+        item = items[row.item_id]
+        name = item["name"]
+        if row.status == "待確認":
+            missing = []
+            if row.size is None:
+                missing.append("大小")
+            if row.sugar is None:
+                missing.append("甜度")
+            if row.ice is None:
+                missing.append("冰塊")
+            detail = f"（待確認：{'、'.join(missing) or '訂單欄位'}）"
+            lines.append(f"{name}{detail} ×{row.qty} → {row.person}")
+            people_with_unknown.add(row.person)
+            continue
+
+        size = size_names.get(row.size, row.size or "大小未知")
+        line = f"{name} {size} {row.sugar} {row.ice} ×{row.qty}"
+        if row.price is not None:
+            line += f" — NT${row.price:,}"
+            known_total += row.price
+            person_totals[row.person] = person_totals.get(row.person, 0) + row.price
+        lines.append(line)
+
+    lines.append(f"共 {total_cups} 杯，確定的金額 NT${known_total:,}")
+    for person in dict.fromkeys(row.person for row in rows):
+        amount = person_totals.get(person, 0)
+        note = "（另有待確認品項）" if person in people_with_unknown else ""
+        lines.append(f"{person}：NT${amount:,}{note}")
+    if not rows:
+        lines.append("目前沒有訂單。")
+    return "\n".join(lines)
+
+
+def close_orders(state: OrderState, event_id: str, user: str) -> Reply:
+    """Close the order list and return the scoreable summary reply."""
+    state.is_closed = True
+    return Reply(
+        to_event=event_id,
+        user=user,
+        text=build_closing_summary(state),
+        kind="summary",
+    )

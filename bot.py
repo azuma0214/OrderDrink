@@ -10,7 +10,7 @@ from contract import Reply
 from adapters.asr import WhisperASR
 from adapters.vision import VisionAdapter
 from adapters.fake import FakeNLU, load_menu_candidates
-from core.logic import apply_operation, export_orders
+from core.logic import apply_operation, close_orders, export_orders
 from core.types import OrderContext, OrderState, ParseContext, Transcription
 from adapters.menu_match import MenuMatcher
 
@@ -103,6 +103,8 @@ def _reply(event: Any, text: str, kind: str = "clarify") -> Reply:
 def _process_text(event: Any, text: str, state: OrderState) -> tuple[OrderState, list[Reply]]:
     if not text.strip() or state.is_closed:
         return state, []
+    if text.strip() == "/結單":
+        return state, [close_orders(state, event.id, event.user)]
     nlu = _selected_nlu()
     candidates = load_menu_candidates()
     operations = nlu.parse_message(text, _parse_context(state, event.user), candidates)
